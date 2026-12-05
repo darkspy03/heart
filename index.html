@@ -58,48 +58,13 @@
       z-index: 1;
       pointer-events: none;
     }
-
-    #musicBtn {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 8px 18px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 70, 95, 0.45);
-      background: rgba(25, 0, 8, 0.65);
-      color: #ffd6de;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.3px;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: background 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
-      z-index: 10;
-      user-select: none;
-    }
-
-    #musicBtn:hover {
-      background: rgba(65, 5, 20, 0.85);
-      transform: translateX(-50%) scale(1.03);
-    }
-
-    #musicBtn.playing {
-      opacity: 0.72;
-    }
-
-    #musicBtn.missing {
-      display: none;
-    }
   </style>
 </head>
 <body>
   <img id="bgPhoto" src="bg/photo.jpeg" alt="" />
   <div id="bgOverlay"></div>
   <canvas id="heartCanvas"></canvas>
-  <audio id="bgMusic" src="music/music.mp4" loop autoplay preload="auto"></audio>
-  <button id="musicBtn" type="button" aria-label="Toggle background music">♪ Tap anywhere for music</button>
+  <audio id="bgMusic" src="music/music.mp4" loop autoplay playsinline preload="auto"></audio>
 
   <script>
     (() => {
@@ -547,75 +512,38 @@
         bgPhoto.classList.add("loaded");
       }
 
-      // Background music controller (autoplays immediately when allowed, else on first gesture)
+      // Continuous looping background music (autoplays immediately; falls back to first gesture if browser blocks)
       const audio = document.getElementById("bgMusic");
-      const musicBtn = document.getElementById("musicBtn");
-      let userPaused = false;
       let audioAvailable = true;
 
-      function updateMusicUI() {
-        if (!audioAvailable) {
-          musicBtn.classList.add("missing");
-          return;
-        }
-        if (!audio.paused) {
-          musicBtn.textContent = "🔊 Music On";
-          musicBtn.classList.add("playing");
-        } else if (userPaused) {
-          musicBtn.textContent = "🔇 Music Off";
-          musicBtn.classList.remove("playing");
-        } else {
-          musicBtn.textContent = "♪ Tap anywhere for music";
-          musicBtn.classList.remove("playing");
-        }
-      }
-
       async function startMusic() {
-        if (!audioAvailable || !audio.paused || userPaused) return;
+        if (!audioAvailable || !audio.paused) return;
         try {
           audio.volume = 0.75;
           await audio.play();
-          userPaused = false;
           removeUnlockListeners();
         } catch {
-          // Browser blocked autoplay until first user interaction
+          // Browser blocked unmuted autoplay until first interaction
         }
-        updateMusicUI();
       }
 
       audio.addEventListener("error", () => {
         audioAvailable = false;
-        updateMusicUI();
       });
-
-      audio.addEventListener("canplay", () => {
+      audio.addEventListener("canplay", startMusic);
+      audio.addEventListener("ended", () => {
+        audio.currentTime = 0;
         startMusic();
-      });
-
-      musicBtn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (!audioAvailable) return;
-        if (audio.paused) {
-          userPaused = false;
-          await startMusic();
-        } else {
-          userPaused = true;
-          audio.pause();
-          updateMusicUI();
-        }
       });
 
       const unlockEvents = ["pointerdown", "touchstart", "mousedown", "click", "keydown", "wheel"];
-      function onFirstGesture() {
-        startMusic();
-      }
       function removeUnlockListeners() {
         for (const ev of unlockEvents) {
-          window.removeEventListener(ev, onFirstGesture, true);
+          window.removeEventListener(ev, startMusic, true);
         }
       }
       for (const ev of unlockEvents) {
-        window.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
+        window.addEventListener(ev, startMusic, { capture: true, passive: true });
       }
 
       startMusic();
